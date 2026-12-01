@@ -51,6 +51,16 @@ func runAgent(args []string) {
 	url := fs.String("server", "", "server URL, e.g. http://10.0.0.1:8080")
 	interval := fs.Duration("interval", 10*time.Second, "time between reports")
 	_ = fs.Parse(args)
+	checksFile := fs.String("checks", "", "expectations file, e.g. gowatch.conf")
+	var specs []check.Spec
+	if *checksFile != "" {
+		var err error
+		if specs, err = loadSpecs(*checksFile); err != nil {
+			fail(err)
+		}
+	}
+	s.Checks = check.Run(context.Background(), check.ExecRunner, s.Init, specs)
+	agent.Run(ctx, *url, token, *interval, specs)
 
 	if *once {
 		s, err := collect.Snapshot()
@@ -91,4 +101,16 @@ func runServer(args []string) {
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "error:", err)
 	os.Exit(1)
+}
+func loadSpecs(path string) ([]check.Spec, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	specs, err := check.ParseSpecs(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return specs, nil
 }

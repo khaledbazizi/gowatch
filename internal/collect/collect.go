@@ -22,6 +22,8 @@ type Stats struct {
 	Load       Load      `json:"load"`
 	Memory     Memory    `json:"memory"`
 	Disk       Disk      `json:"disk"`
+	Init   string  `json:"init"`
+	Checks []Check `json:"checks,omitempty"`
 }
 
 type Load struct {
@@ -43,8 +45,12 @@ type Disk struct {
 	UsedPct    float64 `json:"used_pct"`
 }
 
-// Snapshot collects everything once. Hostname, uptime, load, memory and
-// disk are required. OS name and kernel are best effort.
+type Check struct {
+	Name   string `json:"name"`
+	OK     bool   `json:"ok"`
+	Detail string `json:"detail"`
+}
+
 func Snapshot() (Stats, error) {
 	var s Stats
 	var err error
@@ -55,6 +61,7 @@ func Snapshot() (Stats, error) {
 	s.Time = time.Now().UTC()
 	s.OS, _ = readOSName("/etc/os-release")
 	s.Kernel, _ = readKernel("/proc/sys/kernel/osrelease")
+	s.Init = DetectInit("/")
 
 	if s.UptimeSecs, err = readUptime("/proc/uptime"); err != nil {
 		return s, fmt.Errorf("uptime: %w", err)

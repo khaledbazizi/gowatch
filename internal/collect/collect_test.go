@@ -73,3 +73,22 @@ func TestReadDisk(t *testing.T) {
 		t.Fatalf("unexpected result: %+v", got)
 	}
 }
+func TestDetectInit(t *testing.T) {
+	tests := []struct{ dir, want string }{
+		{"run/systemd/system", "systemd"},
+		{"run/openrc", "openrc"},
+		{"etc/runit", "runit"},
+		{"", "unknown"},
+	}
+	for _, tc := range tests {
+		root := t.TempDir()
+		if tc.dir != "" {
+			if err := os.MkdirAll(filepath.Join(root, tc.dir), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := DetectInit(root); got != tc.want {
+			t.Errorf("dir %q: got %q, want %q", tc.dir, got, tc.want)
+		}
+	}
+}

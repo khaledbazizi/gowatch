@@ -19,7 +19,6 @@ type entry struct {
 	seen  time.Time
 }
 
-// Server holds the latest report of every host, in memory.
 type Server struct {
 	token     string
 	downAfter time.Duration
@@ -76,7 +75,6 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// HostView is what the page and the JSON API show for one host.
 type HostView struct {
 	Hostname string   `json:"hostname"`
 	OS       string   `json:"os"`
@@ -88,12 +86,29 @@ type HostView struct {
 	MemPct   float64  `json:"mem_used_pct"`
 	DiskPct  float64  `json:"disk_used_pct"`
 	_        struct{} `json:"-"`
+	Init    string          `json:"init"`
+	Status  string          `json:"status"` // ok, degraded or down
+	Failing int             `json:"failing"`
+	Checks  []collect.Check `json:"checks"`
 }
 
 func (s *Server) views() []HostView {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]HostView, 0, len(s.hosts))
+	failing := 0
+	for _, c := range e.stats.Checks {
+		if !c.OK {
+			failing++
+		}
+	}
+	up := age < s.downAfter
+	status := "ok"
+	if !up {
+		status = "down"
+	} else if failing > 0 {
+		status = "degraded"
+	}
 	for _, e := range s.hosts {
 		age := time.Since(e.seen)
 		out = append(out, HostView{
@@ -139,6 +154,13 @@ const page = `<!doctype html>
 async function refresh() {
   const msg = document.getElementById('msg');
   const tbody = document.getElementById('rows');
+const bad = (h.checks || []).filter(c => !c.ok);
+const total = (h.checks || []).length;
+const checks = total === 0 ? '-' : bad.length === 0 ? 'all ' + total + ' ok'
+  : bad.map(c => c.name.replace('service ', '') + ' (' + c.detail + ')').join(', ');
+const cls = {ok: 'up', degraded: 'degraded', down: 'down'}[h.status];
+// cells: [h.hostname, h.status, h.os, h.uptime, h.load_1m, h.mem_used_pct + '%',
+//         h.disk_used_pct + '%', checks, h.last_seen]  and colour cell 1 with cls
   try {
     const r = await fetch('/api/hosts');
     if (!r.ok) throw new Error(r.status);
